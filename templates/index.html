@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Location Attendance for Cricket 6:00AM</title>
+
+  <!-- Tailwind CDN (for quick dev) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Tailwind config for custom colors (optional) -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f8ff',
+              100: '#dcefff',
+              500: '#2563eb', /* blue-600 like */
+              700: '#1e40af'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* small custom styles */
+    #map { height: 300px; border-radius: 12px; overflow: hidden; }
+    .glass { background: rgba(255,255,255,0.6); backdrop-filter: blur(6px); }
+    .pulse {
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(37,99,235,0.35); }
+      70% { box-shadow: 0 0 0 10px rgba(37,99,235,0.0); }
+      100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-brand-50 to-white text-slate-800">
+
+  <div class="max-w-6xl mx-auto p-6">
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-white text-lg font-bold shadow-lg">
+          AP
+        </div>
+        <div>
+          <h1 class="text-2xl font-semibold">Location Attendance Cricket&Bakloli</h1>
+          <p class="text-sm text-slate-600">Mark attendance for <strong>Cricket 6:00AM Parasia</strong></p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <a href="/thoughts" class="text-sm text-slate-700 hover:text-brand-700">View Thoughts</a>
+        <a href="/api/attendances/EMP001" class="text-sm text-slate-700 hover:text-brand-700">My Attendance</a>
+        <a class="px-4 py-2 bg-brand-500 text-white rounded-lg shadow hover:scale-105 transform transition" href="https://www.linkedin.com/in/avatar-patle-905144226/" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </header>
+
+    <!-- Main grid -->
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- Left: Controls -->
+      <section class="lg:col-span-1 bg-white rounded-2xl p-6 shadow-md glass">
+        <h2 class="text-lg font-medium mb-3">Mark Attendance</h2>
+
+        <label class="block text-sm text-slate-600">Employee ID</label>
+        <input id="employee_id" class="mt-2 mb-3 w-full border rounded-md p-3 focus:outline-none focus:ring-2 focus:ring-brand-500" placeholder="e.g., EMP001" />
+
+        <div class="flex gap-2 mb-4">
+          <button id="getLocationBtn" class="flex-1 px-4 py-3 bg-white border rounded-md hover:bg-brand-50">Get Location</button>
+          <button id="markBtn" class="flex-1 px-4 py-3 bg-brand-500 text-white rounded-md hover:bg-brand-700">Mark Attendance</button>
+        </div>
+
+        <div id="status" class="p-4 rounded-md border text-sm text-slate-700 bg-white">
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-4-4h-1M7 20h10M8 7a4 4 0 100-8 4 4 0 000 8zM12 11v10" /></svg>
+            <div>
+              <div class="text-xs text-slate-500">Office Location</div>
+              <div id="officeCoords" class="text-sm font-medium">Loading...</div>
+            </div>
+          </div>
+
+          <div class="mt-3 text-xs text-slate-500">
+            Allowed radius: <span id="radiusText" class="font-semibold">—</span> meters
+          </div>
+
+          <div id="feedback" class="mt-3"></div>
+        </div>
+
+        <div class="mt-6 text-sm text-slate-500">
+          <strong>Tips:</strong>
+          <ul class="list-disc ml-5 mt-2">
+            <li>Use a stable GPS signal (open sky).</li>
+            <li>Allow browser location permission.</li>
+            <li>For higher accuracy enable device GPS & use mobile.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Middle: Map -->
+      <section class="lg:col-span-2 bg-white rounded-2xl p-6 shadow-md">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-lg font-medium">Map & Location</h3>
+            <p class="text-sm text-slate-500">See your position vs the office, and the allowed radius.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <div id="distanceBadge" class="px-3 py-1 rounded-full text-sm bg-slate-100 text-slate-700 hidden">
+              Distance: <span id="distanceVal">0</span> m
+            </div>
+            <div id="presentBadge" class="px-3 py-1 rounded-full text-sm bg-green-100 text-green-700 hidden">
+              ✅ Within radius
+            </div>
+            <div id="outsideBadge" class="px-3 py-1 rounded-full text-sm bg-rose-100 text-rose-700 hidden">
+              ❌ Outside radius
+            </div>
+          </div>
+        </div>
+
+        <div id="map" class="w-full mb-4 shadow-sm"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="p-4 rounded-lg border flex items-center gap-3">
+            <div class="p-2 rounded-md bg-blue-50 text-brand-700">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-4-4h-1M7 20h10M8 7a4 4 0 100-8 4 4 0 000 8z" />
+              </svg>
+            </div>
+            <div>
+              <div class="text-xs text-slate-500">Status</div>
+              <div id="statusSmall" class="font-medium">No action yet</div>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-lg border">
+            <div class="text-xs text-slate-500">Timestamp</div>
+            <div id="timestampSmall" class="font-medium">—</div>
+          </div>
+
+          <div class="p-4 rounded-lg border">
+            <div class="text-xs text-slate-500">Device</div>
+            <div id="deviceSmall" class="font-medium">Browser</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer / Admin -->
+    <footer class="mt-6 text-center text-sm text-slate-500">
+      <span>Built by Avatar Patle • </span>
+      <a href="https://github.com/Avatar1992" target="_blank" class="text-brand-700 hover:underline">GitHub</a>
+    </footer>
+  </div>
+
+  <!-- Inline script: needs server-side template values -->
+  <script>
+    // Office coordinates + radius come from server template variables (Jinja)
+    const OFFICE_LAT = parseFloat("{{ office_lat }}");
+    const OFFICE_LON = parseFloat("{{ office_lon }}");
+    const RADIUS_METERS = parseInt("{{ radius }}", 10) || 100;
+
+    // UI elements
+    const officeCoordsEl = document.getElementById('officeCoords');
+    const radiusTextEl = document.getElementById('radiusText');
+    const feedbackEl = document.getElementById('feedback');
+    const distanceValEl = document.getElementById('distanceVal');
+    const distanceBadge = document.getElementById('distanceBadge');
+    const presentBadge = document.getElementById('presentBadge');
+    const outsideBadge = document.getElementById('outsideBadge');
+    const statusSmall = document.getElementById('statusSmall');
+    const timestampSmall = document.getElementById('timestampSmall');
+
+    officeCoordsEl.innerText = `${OFFICE_LAT.toFixed(6)}, ${OFFICE_LON.toFixed(6)}`;
+    radiusTextEl.innerText = RADIUS_METERS;
+
+    // Use global variables for map objects
+    let map, userMarker, officeMarker, radiusCircle;
+
+    // Initialize Google Map (called after API script loads)
+    function initMap() {
+      const office = { lat: OFFICE_LAT, lng: OFFICE_LON };
+      map = new google.maps.Map(document.getElementById("map"), {
+        center: office,
+        zoom: 16,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: false
+      });
+
+      // office marker
+      officeMarker = new google.maps.Marker({
+        position: office,
+        map,
+        title: "Office Location",
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 8,
+          fillColor: "#2563eb",
+          fillOpacity: 1,
+          strokeWeight: 2,
+          strokeColor: "#fff"
+        }
+      });
+
+      // circle
+      radiusCircle = new google.maps.Circle({
+        strokeColor: "#2563eb",
+        strokeOpacity: 0.6,
+        strokeWeight: 2,
+        fillColor: "#2563eb",
+        fillOpacity: 0.06,
+        map,
+        center: office,
+        radius: RADIUS_METERS
+      });
+    }
+
+    // Haversine formula (meters)
+    function haversine(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (v) => v * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return R * c;
+    }
+
+    // UI helpers
+    function showStatus(message, kind = 'info') {
+      const div = document.createElement('div');
+      div.className = kind === 'err' ? 'text-sm text-rose-700' : 'text-sm text-slate-700';
+      div.innerText = message;
+      feedbackEl.innerHTML = '';
+      feedbackEl.appendChild(div);
+    }
+
+    // Get current position
+    async function getCurrentPosition() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) return reject(new Error('Geolocation not supported'));
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000 });
+      });
+    }
+
+    document.getElementById('getLocationBtn').addEventListener('click', async () => {
+      showStatus('Obtaining location...', 'info');
+      try {
+        const pos = await getCurrentPosition();
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        updateUserLocation(lat, lon, true);
+        showStatus(`Location obtained: ${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+      } catch (err) {
+        showStatus('Location error: ' + err.message, 'err');
+      }
+    });
+
+    document.getElementById('markBtn').addEventListener('click', async () => {
+      const emp = document.getElementById('employee_id').value.trim();
+      if (!emp) { showStatus('Please enter Employee ID', 'err'); return; }
+
+      showStatus('Obtaining location...', 'info');
+      try {
+        const pos = await getCurrentPosition();
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        updateUserLocation(lat, lon, false);
+
+        // compute distance
+        const dist = haversine(OFFICE_LAT, OFFICE_LON, lat, lon);
+        distanceValEl.innerText = Math.round(dist);
+        distanceBadge.style.display = 'inline-flex';
+        if (dist <= RADIUS_METERS) {
+          presentBadge.style.display = 'inline-flex';
+          outsideBadge.style.display = 'none';
+        } else {
+          presentBadge.style.display = 'none';
+          outsideBadge.style.display = 'inline-flex';
+        }
+
+        // call API
+        showStatus('Sending attendance...');
+        const res = await fetch('/api/attendance', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ employee_id: emp, lat, lon })
+        });
+        const data = await res.json();
+        const ts = new Date().toISOString();
+        timestampSmall.innerText = ts;
+        statusSmall.innerText = data.status || (res.ok ? 'present' : 'outside');
+
+        if (res.status === 200) {
+          showStatus('Success: ' + (data.message || 'Marked present'), 'info');
+        } else {
+          showStatus('Failed: ' + (data.message || data.error || 'Outside radius'), 'err');
+        }
+
+      } catch (err) {
+        showStatus('Error: ' + err.message, 'err');
+      }
+    });
+
+    // Update user marker on map
+    function updateUserLocation(lat, lon, fly) {
+      const pos = { lat, lng: lon };
+      if (!map) {
+        console.warn('Map not ready yet');
+        return;
+      }
+      if (userMarker) {
+        userMarker.setPosition(pos);
+      } else {
+        userMarker = new google.maps.Marker({
+          position: pos,
+          map,
+          title: 'Your Location',
+          animation: google.maps.Animation.DROP,
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 7,
+            fillColor: "#ef4444",
+            fillOpacity: 1,
+            strokeColor: "#fff",
+            strokeWeight: 2
+          }
+        });
+      }
+      if (fly) {
+        map.panTo(pos);
+        map.setZoom(18);
+      }
+    }
+
+    // Lazy load map & init
+    function loadGoogleMaps() {
+      if (typeof google === 'object' && typeof google.maps === 'object') {
+        initMap();
+        return;
+      }
+      // If API not loaded (should be loaded by script tag below), wait
+      setTimeout(() => {
+        if (typeof google === 'object' && typeof google.maps === 'object') initMap();
+        else setTimeout(initMap, 500);
+      }, 500);
+    }
+
+    // Start
+    window.addEventListener('load', () => {
+      loadGoogleMaps();
+    });
+  </script>
+
+  <!-- Google Maps JS (replace YOUR_GOOGLE_MAPS_API_KEY) -->
+  <!-- Ensure Maps JS is enabled in your Google Cloud Console -->
+  <script async
+    src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&libraries=places&callback=initMap">
+  </script>
+
+  <!-- Notes:
+    1) Replace YOUR_GOOGLE_MAPS_API_KEY with your actual API key.
+    2) This template uses Jinja placeholders: {{ office_lat }}, {{ office_lon }}, {{ radius }}.
+       Make sure your Flask route sends these variables when rendering the template.
+    3) The /api/attendance endpoint must accept JSON { employee_id, lat, lon } and return JSON.
+  -->
+
+</body>
+</html>
+
